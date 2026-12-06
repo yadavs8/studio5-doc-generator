@@ -181,3 +181,10 @@ backend/
     stamp.png                           — signature/stamp (available if you want to wire up
                                            auto-signing later — not yet connected to the endpoints)
 ```
+
+## 📁 Site file (one site's documents and money)
+Pick a PO-tracker site to see, in order, its proformas, the client's work orders, tax invoices and payments, with
+totals (work orders, invoiced, received, still to receive, retention, not yet invoiced), each invoice's balance and
+every stored file. Record **Work order received** (with its file and the proformas it answers) and **Payment received**
+(matched to invoices) here; the PO tracker keeps the accounts. Needs the internet and the tracker's
+`migration_019_docgen_site_file.sql`. Decision `.rea/decisions/0006-site-file.md`.
