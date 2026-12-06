@@ -50,6 +50,27 @@
   }
   .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
   .panel { display: none; }
+  /* Site file */
+  .sf-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .sf-tot { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .sf-tot small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+  .sf-tot b { font-size: 17px; }
+  .sf-tot.warn b { color: #b45309; }
+  .sf-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); align-items: start; }
+  .sf-row:first-child { border-top: 0; }
+  .sf-ic { font-size: 20px; line-height: 1.2; }
+  .sf-mid b { font-size: 14px; }
+  .sf-mid small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .sf-amt { text-align: right; font-weight: 700; white-space: nowrap; }
+  .sf-amt small { display: block; font-weight: 600; font-size: 11px; margin-top: 2px; }
+  .sf-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--accent-light); color: var(--accent); margin-left: 6px; }
+  .sf-chip.good { background: #e7f4e8; color: var(--good); }
+  .sf-chip.warn { background: #fff4e0; color: #b45309; }
+  .sf-chip.bad { background: #fde8e8; color: #b91c1c; }
+  .sf-file { font-size: 12px; margin-top: 3px; display: inline-block; }
+  .sf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .sf-match { display: grid; grid-template-columns: 1fr 130px; gap: 6px 10px; align-items: center; font-size: 13px; }
+  @media (max-width: 640px) { .sf-grid { grid-template-columns: 1fr; } }
   .panel.active { display: block; }
   .card {
     background: var(--card); border: 1px solid var(--border); border-radius: 10px;
@@ -158,6 +179,7 @@
     <div class="tab" data-tab="generate-pi">Generate Proforma Invoice</div>
     <div class="tab" data-tab="generate-inv">Generate Invoice</div>
     <div class="tab" data-tab="generate-challan">Generate Challan</div>
+    <div class="tab" data-tab="site-file">📁 Site file</div>
   </div>
 
   <!-- LIBRARY PANEL -->
@@ -665,6 +687,69 @@
       <span class="status" id="challan-copy-status"></span>
     </div>
   </div>
+
+  <!-- SITE FILE PANEL: a site's PI -> work order -> invoices -> payments, from the PO tracker (decision 0006) -->
+  <div class="panel" id="panel-site-file">
+    <div class="card">
+      <h2>📁 Site file</h2>
+      <p style="font-size:13px; color:var(--muted); margin-top:0;">Everything for one site in order: proforma → client's work order → tax invoices → payments, with every file. Record the work order and the payments here; the PO tracker keeps the accounts.</p>
+      <label for="sf-site">Site</label>
+      <select id="sf-site" onchange="loadSiteFile()"><option value="">— Pick a site —</option></select>
+      <span class="status" id="sf-status"></span>
+    </div>
+    <div id="sf-body" style="display:none;">
+      <div class="sf-totals" id="sf-totals"></div>
+      <div class="lib-actions" style="margin-bottom:14px;">
+        <button class="btn small" onclick="sfOpen('wo')">➕ Work order received</button>
+        <button class="btn small" onclick="sfOpen('pay')">➕ Payment received</button>
+      </div>
+
+      <div class="card" id="sf-wo-form" style="display:none;">
+        <h2>Client's work order</h2>
+        <div class="sf-grid">
+          <div><label for="sf-wo-no">Work order number</label><input id="sf-wo-no" placeholder="e.g. PDCL/LTHDN/2026/016"></div>
+          <div><label for="sf-wo-date">Work order date</label><input id="sf-wo-date" type="date"></div>
+          <div><label for="sf-wo-total">Value with GST (₹)</label><input id="sf-wo-total" inputmode="decimal" placeholder="e.g. 236000"></div>
+          <div><label for="sf-wo-scope">Scope (optional)</label><input id="sf-wo-scope" placeholder="e.g. Lobby false ceiling"></div>
+          <div><label for="sf-wo-taxable">Taxable value (optional)</label><input id="sf-wo-taxable" inputmode="decimal"></div>
+          <div><label for="sf-wo-gst">GST amount (optional)</label><input id="sf-wo-gst" inputmode="decimal"></div>
+        </div>
+        <div id="sf-wo-pis-wrap" style="margin-top:10px;"><label>Proformas this work order is for</label><div id="sf-wo-pis"></div></div>
+        <label for="sf-wo-file" style="margin-top:10px;">Work order file (PDF, photo or Word)</label>
+        <input id="sf-wo-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx">
+        <div class="lib-actions" style="margin-top:12px;">
+          <button class="btn small" id="sf-wo-save" onclick="sfSaveWorkOrder()">Save work order</button>
+          <button class="btn secondary small" onclick="sfClose()">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card" id="sf-pay-form" style="display:none;">
+        <h2>Payment received</h2>
+        <div class="sf-grid">
+          <div><label for="sf-pay-date">Date received</label><input id="sf-pay-date" type="date"></div>
+          <div><label for="sf-pay-amount">Amount received in the bank (₹)</label><input id="sf-pay-amount" inputmode="decimal" oninput="sfMatchSummary()"></div>
+          <div><label for="sf-pay-mode">How</label><select id="sf-pay-mode"><option value="bank_transfer">Bank transfer (RTGS / NEFT / UPI)</option><option value="cheque">Cheque</option><option value="cash">Cash</option><option value="other">Other</option></select></div>
+          <div><label for="sf-pay-type">For</label><select id="sf-pay-type"><option value="invoice_settlement">Invoice payment</option><option value="advance">Advance</option><option value="retention_release">Retention release</option><option value="other">Other</option></select></div>
+          <div><label for="sf-pay-ref">UTR / cheque no.</label><input id="sf-pay-ref"></div>
+          <div><label for="sf-pay-remarks">Remarks (optional)</label><input id="sf-pay-remarks"></div>
+        </div>
+        <div id="sf-pay-match-wrap" style="margin-top:10px;">
+          <label>Which invoices it pays</label>
+          <div class="sf-match" id="sf-pay-match"></div>
+          <div class="status" id="sf-pay-match-sum" style="display:block; margin-top:6px;"></div>
+        </div>
+        <label for="sf-pay-file" style="margin-top:10px;">Payment advice (optional)</label>
+        <input id="sf-pay-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx">
+        <div class="lib-actions" style="margin-top:12px;">
+          <button class="btn small" id="sf-pay-save" onclick="sfSavePayment()">Save payment</button>
+          <button class="btn secondary small" onclick="sfClose()">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card"><h2>Timeline</h2><div id="sf-timeline"></div></div>
+      <div class="card" id="sf-other-card" style="display:none;"><h2>Other files for this site</h2><div id="sf-other"></div></div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -1064,6 +1149,13 @@ async function loadTrackerSites() {
       note.textContent = !data.available && !trackerSites.length ? 'The PO tracker is not connected on this server.'
         : data.offline ? 'No internet — showing the last saved list of sites.' : '';
     }
+    const sf = document.getElementById('sf-site');
+    if (sf) {
+      const keep = sf.value;
+      sf.innerHTML = '<option value="">— Pick a site —</option>' + trackerSites.map((x) =>
+        `<option value="${escapeHtml(x.site_id)}">${escapeHtml((x.client ? x.client.display_name + ' — ' : '') + x.site_name)}</option>`).join('');
+      sf.value = keep;
+    }
   } catch (e) { console.warn('PO tracker sites:', e); }
 }
 async function applyTrackerSite(t) {
@@ -1093,6 +1185,142 @@ async function loadTrackerPis() {
     piSel.innerHTML += pis.map((p) => `<option value="${escapeHtml(p.pi_id)}">${escapeHtml(p.pi_number + ' — ₹' + Number(p.amount).toLocaleString('en-IN') + (p.subject ? ' — ' + p.subject : ''))}</option>`).join('');
     show(true);
   } catch (e) { console.warn('PO tracker PIs:', e); }
+}
+
+// ── Site file (decision 0006): a site's proforma → work order → invoices → payments, from the PO tracker ──
+let sfData = null;
+const sfMoney = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const sfDate = (d) => d ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')) : '';
+const sfNum = (v) => { const n = Number(String(v || '').replace(/[,₹\s]/g, '')); return isFinite(n) ? n : 0; };
+function sfSetStatus(msg, bad) { const el = document.getElementById('sf-status'); el.textContent = msg || ''; el.style.color = bad ? '#b91c1c' : ''; }
+async function sfReadError(res) { const b = await res.json().catch(() => ({})); return b.error || ('Error ' + res.status); }
+
+async function loadSiteFile() {
+  const id = document.getElementById('sf-site').value;
+  sfClose();
+  document.getElementById('sf-body').style.display = 'none';
+  if (!id) { sfSetStatus(''); return; }
+  sfSetStatus('Loading…');
+  try {
+    const res = await apiFetch(backendUrl + '/api/tracker/site-file?site=' + encodeURIComponent(id));
+    if (!res.ok) { sfSetStatus(await sfReadError(res), true); return; }
+    sfData = await res.json();
+    sfSetStatus('');
+    sfRender();
+  } catch (e) { sfSetStatus('Could not reach the PO tracker. Check the internet and try again.', true); }
+}
+
+function sfRender() {
+  const d = sfData, t = d.totals;
+  const tot = (label, v, warn) => `<div class="sf-tot${warn ? ' warn' : ''}"><small>${label}</small><b>${v}</b></div>`;
+  document.getElementById('sf-totals').innerHTML =
+    tot('Work orders', sfMoney(t.work_orders)) + tot('Invoiced', sfMoney(t.invoiced)) + tot('Received', sfMoney(t.received)) +
+    tot('Still to receive', sfMoney(t.outstanding), t.outstanding > 0) +
+    (t.retention > 0 ? tot('Retention held', sfMoney(t.retention)) : '') +
+    (t.work_orders > 0 ? tot('Not yet invoiced', sfMoney(Math.max(0, t.work_orders - t.invoiced)), t.work_orders - t.invoiced > 0) : '');
+  const ICON = { pi: '📝', work_order: '📄', invoice: '🧾', payment: '💰' };
+  const NAME = { pi: 'Proforma', work_order: 'Work order', invoice: 'Tax invoice', payment: 'Payment received' };
+  const file = (f) => f ? (f.url ? `<a class="sf-file" href="${escapeHtml(f.url)}" target="_blank" rel="noopener">📎 ${escapeHtml(f.name)}</a>` : `<span class="sf-file" style="color:var(--muted)">📎 ${escapeHtml(f.name)}</span>`) : '';
+  const rows = d.timeline.map((x) => {
+    let sub = sfDate(x.date), chip = '', extra = '';
+    if (x.kind === 'pi') { chip = x.status === 'converted' ? '<span class="sf-chip good">invoiced</span>' : x.status === 'cancelled' ? '<span class="sf-chip bad">cancelled</span>' : x.work_order ? '<span class="sf-chip good">work order received</span>' : '<span class="sf-chip warn">awaiting work order</span>'; }
+    if (x.kind === 'work_order') extra = `<small>${sfMoney(x.invoiced)} invoiced · ${sfMoney(x.yet_to_invoice)} left to invoice</small>`;
+    if (x.kind === 'invoice') {
+      chip = x.status === 'cancelled' ? '<span class="sf-chip bad">cancelled</span>' : x.balance > 0.005 ? '<span class="sf-chip warn">due</span>' : '<span class="sf-chip good">paid</span>';
+      if (x.status !== 'cancelled' && x.balance > 0.005) extra = `<small style="color:#b45309">${sfMoney(x.balance)} still to receive</small>`;
+    }
+    if (x.kind === 'payment') {
+      sub += x.number ? ' · ' + escapeHtml(x.number) : '';
+      extra = x.matched.length ? `<small>Pays ${x.matched.map((m) => escapeHtml(m.invoice_number) + ' (' + sfMoney(m.amount) + ')').join(', ')}</small>` : '';
+      if (x.unmatched > 0.005) extra += `<small style="color:#b45309">${sfMoney(x.unmatched)} not matched to an invoice</small>`;
+    }
+    const num = x.kind === 'payment' ? '' : ' ' + escapeHtml(x.number);
+    const title = x.title ? ' · ' + escapeHtml(x.title) : '';
+    return `<div class="sf-row"><div class="sf-ic">${ICON[x.kind]}</div>
+      <div class="sf-mid"><b>${NAME[x.kind]}${num}</b>${chip}<small>${sub}${title}</small>${x.work_order && x.kind !== 'pi' ? `<small>Work order ${escapeHtml(x.work_order)}</small>` : ''}${file(x.file)}</div>
+      <div class="sf-amt">${sfMoney(x.amount)}${extra}</div></div>`;
+  });
+  document.getElementById('sf-timeline').innerHTML = rows.length ? rows.join('') : '<p style="color:var(--muted); font-size:13px;">Nothing for this site yet.</p>';
+  const others = d.other_files || [];
+  document.getElementById('sf-other-card').style.display = others.length ? '' : 'none';
+  document.getElementById('sf-other').innerHTML = others.map((f) => `<div>${file(f)} <small style="color:var(--muted)">${escapeHtml([f.type, f.number, sfDate(f.date)].filter(Boolean).join(' · '))}</small></div>`).join('');
+  document.getElementById('sf-body').style.display = '';
+}
+
+function sfOpen(which) {
+  sfClose();
+  if (!sfData) return;
+  if (which === 'wo') {
+    document.getElementById('sf-wo-date').value = todayIST();
+    const pis = sfData.open_pis || [];
+    document.getElementById('sf-wo-pis-wrap').style.display = pis.length ? '' : 'none';
+    document.getElementById('sf-wo-pis').innerHTML = pis.map((p) =>
+      `<label style="display:flex; gap:8px; align-items:center; font-weight:400;"><input type="checkbox" value="${escapeHtml(p.pi_id)}" style="width:auto"> ${escapeHtml(p.pi_number)} — ${sfMoney(p.amount)}</label>`).join('');
+    document.getElementById('sf-wo-form').style.display = '';
+    document.getElementById('sf-wo-no').focus();
+  } else {
+    document.getElementById('sf-pay-date').value = todayIST();
+    const inv = sfData.open_invoices || [];
+    document.getElementById('sf-pay-match-wrap').style.display = inv.length ? '' : 'none';
+    document.getElementById('sf-pay-match').innerHTML = inv.map((i) =>
+      `<div>${escapeHtml(i.invoice_number)} <small style="color:var(--muted)">· ${sfMoney(i.balance)} due</small></div><input data-inv="${escapeHtml(i.invoice_id)}" data-due="${i.balance}" inputmode="decimal" placeholder="0" oninput="sfMatchSummary()">`).join('');
+    sfMatchSummary();
+    document.getElementById('sf-pay-form').style.display = '';
+    document.getElementById('sf-pay-amount').focus();
+  }
+}
+function sfClose() {
+  for (const f of ['sf-wo-form', 'sf-pay-form']) { const el = document.getElementById(f); if (el) { el.style.display = 'none'; el.querySelectorAll('input').forEach((i) => { if (i.type !== 'checkbox') i.value = ''; else i.checked = false; }); } }
+}
+function sfMatchSummary() {
+  const total = sfNum(document.getElementById('sf-pay-amount').value);
+  const matched = [...document.querySelectorAll('#sf-pay-match input')].reduce((t, i) => t + sfNum(i.value), 0);
+  const el = document.getElementById('sf-pay-match-sum');
+  el.style.color = matched - total > 0.005 ? '#b91c1c' : '';
+  el.textContent = matched - total > 0.005 ? `Matched ${sfMoney(matched)} is more than the ${sfMoney(total)} received.` : `Matched ${sfMoney(matched)} · not matched ${sfMoney(Math.max(0, total - matched))}`;
+}
+
+async function sfPost(url, fd, btn, done) {
+  btn.disabled = true;
+  try {
+    const res = await apiFetch(backendUrl + url, { method: 'POST', body: fd });
+    if (!res.ok) { window.alert(await sfReadError(res)); return; }
+    sfSetStatus(done);
+    await loadSiteFile();
+    sfSetStatus(done);
+  } catch (e) { window.alert('Could not reach the PO tracker. Check the internet and try again.'); }
+  finally { btn.disabled = false; }
+}
+async function sfSaveWorkOrder() {
+  const fd = new FormData();
+  fd.append('site_id', document.getElementById('sf-site').value);
+  fd.append('po_number', document.getElementById('sf-wo-no').value);
+  fd.append('po_date', document.getElementById('sf-wo-date').value);
+  fd.append('total_value_with_gst', document.getElementById('sf-wo-total').value);
+  fd.append('taxable_value', document.getElementById('sf-wo-taxable').value);
+  fd.append('gst_amount', document.getElementById('sf-wo-gst').value);
+  fd.append('scope_description', document.getElementById('sf-wo-scope').value);
+  fd.append('pi_ids', [...document.querySelectorAll('#sf-wo-pis input:checked')].map((i) => i.value).join(','));
+  const f = document.getElementById('sf-wo-file').files[0];
+  if (f) fd.append('file', f);
+  await sfPost('/api/tracker/work-order', fd, document.getElementById('sf-wo-save'), '✓ Work order saved in the PO tracker.');
+}
+async function sfSavePayment() {
+  const amount = sfNum(document.getElementById('sf-pay-amount').value);
+  const allocations = [...document.querySelectorAll('#sf-pay-match input')].map((i) => ({ invoice_id: i.dataset.inv, amount: sfNum(i.value) })).filter((a) => a.amount > 0);
+  if (allocations.reduce((t, a) => t + a.amount, 0) - amount > 0.005) { window.alert('You matched more to invoices than the amount received.'); return; }
+  const fd = new FormData();
+  fd.append('site_id', document.getElementById('sf-site').value);
+  fd.append('payment_date', document.getElementById('sf-pay-date').value);
+  fd.append('amount', document.getElementById('sf-pay-amount').value);
+  fd.append('payment_mode', document.getElementById('sf-pay-mode').value);
+  fd.append('payment_type', document.getElementById('sf-pay-type').value);
+  fd.append('reference', document.getElementById('sf-pay-ref').value);
+  fd.append('remarks', document.getElementById('sf-pay-remarks').value);
+  fd.append('allocations', JSON.stringify(allocations));
+  const f = document.getElementById('sf-pay-file').files[0];
+  if (f) fd.append('file', f);
+  await sfPost('/api/tracker/payment', fd, document.getElementById('sf-pay-save'), '✓ Payment saved in the PO tracker.');
 }
 
 let addresses = {};
@@ -3700,6 +3928,7 @@ document.querySelectorAll('.tab').forEach(tab => {
     if (tab.dataset.tab === 'generate-inv') autofillNumber('inv-no', 'invoice', document.getElementById('inv-address').value);
     if (tab.dataset.tab === 'generate-challan') autofillNumber('challan-no', 'challan', document.getElementById('challan-address').value);
     if (tab.dataset.tab === 'library') loadRecentDocuments();
+    if (tab.dataset.tab === 'site-file') { if (!document.getElementById('sf-site').options[1]) loadTrackerSites(); else if (document.getElementById('sf-site').value) loadSiteFile(); }
     updateSectionCopyDropdowns();
   });
 });

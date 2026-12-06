@@ -17,6 +17,7 @@ const { createNumbering, todayIST, isNetworkError } = require("./lib/documentNum
 const { validateAndPrice, isRealDate, DATE_FIELD } = require("./lib/validate.js");
 const { getExtractionPrompt, extractItems } = require("./lib/extract.js");
 const { createTracker, isUuid } = require("./lib/tracker.js");
+const { createSiteFile } = require("./lib/siteFile.js");
 
 const ROOT = __dirname;
 const SUBDIRS = { pi: "proforma_invoices", po: "purchase_orders", inv: "invoices", invoice: "invoices", challan: "challans" };
@@ -40,6 +41,7 @@ function createApp({ supabase = null, local = null, env = process.env } = {}) {
   const numbering = createNumbering(supabase, { local });
   app.locals.numbering = numbering;
   const tracker = createTracker(supabase, { local });
+  const siteFile = createSiteFile(supabase);
   app.locals.tracker = tracker;
   const ACCESS_CODE = env.ACCESS_CODE ? String(env.ACCESS_CODE) : null;
   const allowedOrigins = new Set(String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean));
@@ -367,6 +369,18 @@ if(r.ok)location.reload();else document.getElementById('m').textContent=(await r
       if (isNetworkError(e)) return res.json([]); // offline: the invoice can still be made, just not linked to a PI
       fail(res, e);
     }
+  });
+
+  // ── The Site file: a site's PI → work order → invoices → payments, and recording work orders / payments ──
+  // Needs the internet (it reads and writes the PO tracker). Decision 0006.
+  app.get("/api/tracker/site-file", async (req, res) => {
+    try { res.json(await siteFile.fileFor(String(req.query.site || ""))); } catch (e) { fail(res, e); }
+  });
+  app.post("/api/tracker/work-order", upload.single("file"), async (req, res) => {
+    try { res.json(await siteFile.recordWorkOrder(req.body || {}, req.file || null)); } catch (e) { fail(res, e); }
+  });
+  app.post("/api/tracker/payment", upload.single("file"), async (req, res) => {
+    try { res.json(await siteFile.recordPayment(req.body || {}, req.file || null)); } catch (e) { fail(res, e); }
   });
 
   app.get("/api/config-status", (req, res) => {
